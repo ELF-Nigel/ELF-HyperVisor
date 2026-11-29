@@ -3,7 +3,19 @@
 Developed by Nigel
 See `docs/README.md` for full documentation.
 
+## test a prerelease
+
+download a windows x64 package from [releases](https://github.com/ELF-Nigel/ELF-HyperVisor/releases),
+extract it, and run `hvselftest.exe`. use `hvselftest.exe --json` to save a report
+for an issue. the package also includes regression tests and `test_release.ps1`.
+this is a developer base: the kernel skeleton is preserved, and software test
+success does not prove hardware virtualization or efi boot works.
+
 ## Temporary Changelog
+- added optional noisy-reason trace suppression without disabling exit handlers.
+- expanded `hvselftest` with eight software checks, build details, cpu counts, and json output.
+- added codec stress tests, suppression tests, and cli report checks.
+- added packaged test executables and a release test runner.
 - added an opt-in software vmexit smoke test and `hvselftest` tool.
 - added a native-reason vmexit allow/deny policy table.
 - added per-cpu stats snapshot sampling intervals.
@@ -116,7 +128,7 @@ See `docs/README.md` for full documentation.
 - [x] add vmexit reason allow/deny policy table.
 - [x] add per-cpu stats sampling interval config.
 - [x] add ept/npt page permission audit logger (debug-only).
-- add vmexit suppression list for noisy reasons.
+- [x] add vmexit suppression list for noisy reasons.
 - add cpu topology snapshot (group, core, logical mapping).
 - add perf counters for ept/npt violations.
 - add optional debug pause on bootloader menu.

@@ -64,6 +64,38 @@ static int test_versions(void) {
     return 0;
 }
 
+static uint64_t next_random(uint64_t* seed) {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    return *seed;
+}
+
+static int test_trace_stress(void) {
+    uint64_t seed = 0x123456789abcdefull;
+    unsigned i;
+    for (i = 0; i < 5000; ++i) {
+        uint8_t data[HV_TRACE_ENCODED_EVENT_MAX];
+        uint64_t start = next_random(&seed), previous = start;
+        uint64_t tsc = next_random(&seed), reason = next_random(&seed);
+        uint32_t cpu = (uint32_t)next_random(&seed), decoded_cpu;
+        uint64_t decoded_tsc, decoded_reason;
+        size_t size = hv_trace_encode_event(data, sizeof(data), &previous, tsc, reason, cpu), n;
+        CHECK(size && size <= sizeof(data));
+        for (n = 0; n < size; ++n) {
+            uint64_t cursor = start;
+            decoded_tsc = decoded_reason = 123;
+            decoded_cpu = 123;
+            CHECK(!hv_trace_decode_event(data, n, &cursor, &decoded_tsc, &decoded_reason, &decoded_cpu));
+            CHECK(cursor == start && decoded_tsc == 123 && decoded_reason == 123 && decoded_cpu == 123);
+        }
+        previous = start;
+        CHECK(hv_trace_decode_event(data, size, &previous, &decoded_tsc, &decoded_reason, &decoded_cpu) == size);
+        CHECK(decoded_tsc == tsc && decoded_reason == reason && decoded_cpu == cpu);
+    }
+    return 0;
+}
+
 static int test_resolver(void) {
     const uint8_t image[] = {'a', 'b', 'c'};
     const uint8_t pattern[] = {'b', 'c'};
@@ -105,7 +137,7 @@ static int test_resolver(void) {
 }
 
 int main(void) {
-    if (test_trace() || test_versions() || test_resolver()) return 1;
+    if (test_trace() || test_trace_stress() || test_versions() || test_resolver()) return 1;
     puts("runtime tests passed");
     return 0;
 }

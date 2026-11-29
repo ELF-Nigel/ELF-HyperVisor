@@ -106,8 +106,9 @@ the interval. idle cpus have no timer-driven publications. `hv_vmexit_cpu_sample
 reads a published snapshot after the caller quiesces producers. the existing
 aggregate statistics and shared section layout are unchanged.
 
-`hvselftest.exe` runs a software cpuid exit smoke test for both architectures
-through the same policy/sampling code used by the driver, with a test callback.
+`hvselftest.exe` runs eight software checks covering both dispatch architectures,
+policy, sampling, trace suppression, codec, page audits, and revision validation.
+dispatch checks use the same policy/sampling code as the driver, with a test callback.
 it does not execute a guest or touch live policy/counters. `--hardware`, or
 `HV_SELFTEST_HARDWARE` at init, reports unsupported rather than claiming a
 hardware vmexit. a driver must supply real guest entry/resume to support that.
@@ -125,3 +126,46 @@ ci builds the existing usermode/efi targets, runs the new production core tests
 in debug and release modes, and uploads `hvselftest.exe` with the tools artifact.
 kernel glue and hardware behavior still require the driver's own wdk and machine
 tests. the tests do not claim a complete kernel driver build.
+
+## alpha.2 reports and suppression
+
+`hvselftest.exe` prints each check, passed/failed totals, elapsed time, version,
+build revision, and windows logical processor/group counts. these counts describe
+the host; they do not prove virtualization is available. `--json` emits one
+schema-version-1 report for issue reports or automation. `--hardware --json`
+returns status `unsupported`, no executed tests, and exit code 2. invalid arguments
+also return 2, with status `invalid_args`. software failures return 1.
+
+```powershell
+.\hvselftest.exe
+.\hvselftest.exe --json > selftest.json
+.\test_release.ps1 -ReportPath .\local-report.json
+```
+
+the release runner checks the packaged regression executables and compares the
+self-test build revision with `build-info.json`. `reports/ci-selftest.json` is
+the ci runner's report; generate your own report to capture your host's counts.
+`kernel_driver_built` and `hardware_tested` remain false. local manual builds
+without `HV_BUILD_REVISION` identify their source revision as `unknown`.
+
+set `hv_runtime_config_t.trace_suppression` to an `hv_exit_suppression_t` with
+up to 64 unique architecture/native-reason pairs. a null pointer or empty list
+disables suppression. configuration is validated and copied at init. the list
+is checked immediately before adding a trace entry; registered handlers,
+fallback handlers, and stats remain on their existing paths. allow/deny policy
+still takes priority. suppression does not alter intercept controls or guest
+behavior and is separate from the trace rate limiter and backpressure counters.
+
+```c
+hv_exit_suppression_t quiet = {0};
+quiet.count = 1;
+quiet.reasons[0].architecture = HV_EXIT_VMX;
+quiet.reasons[0].reason = 10;
+config.trace_suppression = &quiet;
+```
+
+`hv_vmexit_suppressed_count()` reports the atomic total of intentionally skipped
+trace entries since runtime init. init and shutdown reset it. software tests cover
+both reason namespaces, the full 16-bit matching range, invalid lists, and handler
+execution with suppression configured. codec stress tests use 5,000 deterministic
+64-bit samples and test every truncation of each encoded record.

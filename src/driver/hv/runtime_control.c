@@ -3,6 +3,8 @@
 #include "driver/util/log.h"
 
 static hv_exit_policy_t g_exit_policy;
+static hv_exit_suppression_t g_trace_suppression;
+static volatile LONG64 g_suppressed_count;
 static hv_exit_cpu_stats_t* g_cpu_stats;
 static ULONG g_cpu_count;
 
@@ -20,6 +22,8 @@ NTSTATUS hv_vmexit_runtime_init(ULONG cpu_count, const hv_runtime_config_t* conf
             config->cpu_stats_interval_count != cpu_count))) return STATUS_INVALID_PARAMETER;
     if (g_cpu_stats) return STATUS_ALREADY_COMPLETE;
     if (config->exit_policy && !hv_exit_policy_validate(config->exit_policy)) return STATUS_INVALID_PARAMETER;
+    if (config->trace_suppression && !hv_exit_suppression_validate(config->trace_suppression))
+        return STATUS_INVALID_PARAMETER;
     for (ULONG i = 0; i < config->cpu_stats_interval_count; ++i) {
         if (config->cpu_stats_intervals_us[i] > HV_EXIT_SAMPLE_MAX_US) return STATUS_INVALID_PARAMETER;
     }
@@ -32,6 +36,9 @@ NTSTATUS hv_vmexit_runtime_init(ULONG cpu_count, const hv_runtime_config_t* conf
     if (!g_cpu_stats) return STATUS_INSUFFICIENT_RESOURCES;
     if (config->exit_policy) g_exit_policy = *config->exit_policy;
     else hv_exit_policy_defaults(&g_exit_policy);
+    RtlZeroMemory(&g_trace_suppression, sizeof(g_trace_suppression));
+    if (config->trace_suppression) g_trace_suppression = *config->trace_suppression;
+    InterlockedExchange64(&g_suppressed_count, 0);
     for (ULONG i = 0; i < cpu_count; ++i) {
         ULONG interval = config->cpu_stats_interval_count ? config->cpu_stats_intervals_us[i] : config->stats_interval_us;
         hv_exit_stats_configure(&g_cpu_stats[i], interval);
@@ -49,6 +56,20 @@ void hv_vmexit_runtime_shutdown(void) {
     }
     g_cpu_count = 0;
     RtlZeroMemory(&g_exit_policy, sizeof(g_exit_policy));
+    RtlZeroMemory(&g_trace_suppression, sizeof(g_trace_suppression));
+    InterlockedExchange64(&g_suppressed_count, 0);
+}
+
+int hv_vmexit_trace_allowed(ULONG architecture, ULONG64 reason) {
+    if (hv_exit_trace_suppressed(&g_trace_suppression, architecture, reason)) {
+        InterlockedIncrement64(&g_suppressed_count);
+        return 0;
+    }
+    return 1;
+}
+
+ULONGLONG hv_vmexit_suppressed_count(void) {
+    return (ULONGLONG)InterlockedCompareExchange64(&g_suppressed_count, 0, 0);
 }
 
 NTSTATUS hv_vmexit_cpu_sample(ULONG cpu, hv_exit_sample_t* sample) {

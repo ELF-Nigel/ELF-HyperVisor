@@ -71,6 +71,50 @@ static int test_policy_and_sampling(void) {
     return 0;
 }
 
+static int test_suppression(void) {
+    hv_exit_suppression_t list = {0};
+    hv_exit_policy_t policy;
+    hv_exit_cpu_stats_t stats;
+    uint32_t i, key = 99;
+    unsigned calls = 0;
+    CHECK(hv_exit_suppression_validate(&list));
+    CHECK(!hv_exit_trace_suppressed(&list, HV_EXIT_VMX, 10));
+    for (i = 0; i < HV_EXIT_SUPPRESSION_MAX; ++i) {
+        list.reasons[i].architecture = i % 2 ? HV_EXIT_SVM : HV_EXIT_VMX;
+        list.reasons[i].reason = i;
+    }
+    list.count = HV_EXIT_SUPPRESSION_MAX;
+    CHECK(hv_exit_suppression_validate(&list));
+    for (i = 0; i <= UINT16_MAX; ++i) {
+        CHECK(hv_exit_trace_suppressed(&list, HV_EXIT_VMX, i) == (i < HV_EXIT_SUPPRESSION_MAX && i % 2 == 0));
+        CHECK(hv_exit_trace_suppressed(&list, HV_EXIT_SVM, i) == (i < HV_EXIT_SUPPRESSION_MAX && i % 2 == 1));
+    }
+    CHECK(!hv_exit_trace_suppressed(&list, HV_EXIT_SVM, 0x10001));
+    CHECK(!hv_exit_trace_suppressed(&list, HV_EXIT_VMX, 1ull << 31));
+    CHECK(!hv_exit_trace_suppressed(&list, 0, 0));
+    CHECK(!hv_exit_trace_suppressed(NULL, HV_EXIT_VMX, 0));
+    CHECK(hv_exit_reason_key(HV_EXIT_VMX, (1ull << 27) | 10, &key) && key == 10);
+    CHECK(!hv_exit_reason_key(HV_EXIT_SVM, 0x10000, &key));
+    CHECK(!hv_exit_reason_key(HV_EXIT_VMX, 10, NULL));
+    hv_exit_policy_defaults(&policy);
+    hv_exit_stats_configure(&stats, 0);
+    CHECK(hv_exit_trace_suppressed(&list, HV_EXIT_VMX, 10));
+    CHECK(hv_exit_process(&policy, &stats, HV_EXIT_VMX, 10, 0, on_exit, &calls));
+    CHECK(calls == 1 && stats.published.observed == 1 && stats.published.allowed == 1);
+    list.reasons[1] = list.reasons[0];
+    CHECK(!hv_exit_suppression_validate(&list));
+    list.count = HV_EXIT_SUPPRESSION_MAX + 1;
+    CHECK(!hv_exit_suppression_validate(&list));
+    CHECK(!hv_exit_trace_suppressed(&list, HV_EXIT_VMX, 10));
+    list.count = 1;
+    list.reasons[0].architecture = 0;
+    CHECK(!hv_exit_suppression_validate(&list));
+    list.reasons[0].architecture = HV_EXIT_VMX;
+    list.reasons[0].reason = UINT32_MAX;
+    CHECK(!hv_exit_suppression_validate(&list));
+    return 0;
+}
+
 static uint64_t tables[4][512];
 
 static const uint64_t* map_page(void* context, uint64_t address) {
@@ -145,7 +189,7 @@ static int test_audit(void) {
 }
 
 int main(void) {
-    if (test_policy_and_sampling() || test_audit()) return 1;
+    if (test_policy_and_sampling() || test_suppression() || test_audit()) return 1;
     puts("exit policy, sampling, smoke test, and page audit tests passed");
     return 0;
 }

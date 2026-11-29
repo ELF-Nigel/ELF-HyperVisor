@@ -7,6 +7,7 @@
 #define HV_EXIT_ALLOW 1u
 #define HV_EXIT_DENY 0u
 #define HV_EXIT_POLICY_MAX 128u
+#define HV_EXIT_SUPPRESSION_MAX 64u
 #define HV_EXIT_SAMPLE_MAX_US 60000000u
 #define HV_SELFTEST_OFF 0u
 #define HV_SELFTEST_DISPATCH 1u
@@ -23,6 +24,20 @@ typedef struct hv_exit_policy_t {
     uint32_t count;
     hv_exit_rule_t rules[HV_EXIT_POLICY_MAX];
 } hv_exit_policy_t;
+
+typedef struct hv_exit_reason_t {
+    uint32_t architecture;
+    uint32_t reason;
+} hv_exit_reason_t;
+
+typedef struct hv_exit_suppression_t {
+    uint32_t count;
+    hv_exit_reason_t reasons[HV_EXIT_SUPPRESSION_MAX];
+} hv_exit_suppression_t;
+
+int hv_exit_reason_key(uint32_t architecture, uint64_t reason, uint32_t* key);
+int hv_exit_suppression_validate(const hv_exit_suppression_t* list);
+int hv_exit_trace_suppressed(const hv_exit_suppression_t* list, uint32_t architecture, uint64_t reason);
 
 typedef struct hv_exit_sample_t {
     uint64_t observed;

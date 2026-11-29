@@ -77,6 +77,7 @@
     <ClInclude Include="include/public/hv_runtime_checks.h" />
     <ClInclude Include="include/public/hv_trace_codec.h" />
     <ClInclude Include="include/public/hv_exit_runtime.h" />
+    <ClInclude Include="include/public/hv_version.h" />
     <ClInclude Include="include/public/hv_page_audit.h" />
     <ClInclude Include="include/driver/core/runtime_control.h" />
     <ClInclude Include="include/driver/core/page_audit.h" />

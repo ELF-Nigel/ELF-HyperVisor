@@ -237,7 +237,8 @@ void vmexit_dispatch(void) {
     }
     PROCESSOR_NUMBER pn;
     KeGetCurrentProcessorNumberEx(&pn);
-    hv_trace_push_global(reason, (ULONG)pn.Number + ((ULONG)pn.Group * 64));
+    if (hv_vmexit_trace_allowed(HV_EXIT_VMX, reason))
+        hv_trace_push_global(reason, (ULONG)pn.Number + ((ULONG)pn.Group * 64));
     // registry handlers get first chance to handle the vm-exit
     if (hv_vmexit_dispatch_if_registered(reason)) return;
     switch (reason & 0xFFFF) {

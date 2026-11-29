@@ -117,7 +117,8 @@ void svm_vmexit_dispatch(svm_state_t* st) {
     if (reason == 0) hv_log("svm vmexit\n");
     PROCESSOR_NUMBER pn;
     KeGetCurrentProcessorNumberEx(&pn);
-    hv_trace_push_global(reason, (ULONG)pn.Number + ((ULONG)pn.Group * 64));
+    if (hv_vmexit_trace_allowed(HV_EXIT_SVM, reason))
+        hv_trace_push_global(reason, (ULONG)pn.Number + ((ULONG)pn.Group * 64));
     // registry handlers get first chance to handle the vm-exit
     if (hv_vmexit_dispatch_if_registered(reason)) return;
     vmexit_route(reason);

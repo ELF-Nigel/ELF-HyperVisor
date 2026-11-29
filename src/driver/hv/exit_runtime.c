@@ -22,17 +22,46 @@ int hv_exit_policy_validate(const hv_exit_policy_t* policy) {
     return 1;
 }
 
-int hv_exit_policy_allows(const hv_exit_policy_t* policy, uint32_t architecture, uint64_t reason) {
-    uint32_t i;
-    uint64_t key = reason;
-    if (!policy || policy->count > HV_EXIT_POLICY_MAX ||
-        (architecture != HV_EXIT_VMX && architecture != HV_EXIT_SVM)) return 0;
+int hv_exit_reason_key(uint32_t architecture, uint64_t reason, uint32_t* key) {
+    if (!key || (architecture != HV_EXIT_VMX && architecture != HV_EXIT_SVM)) return 0;
     if (architecture == HV_EXIT_VMX) {
         // entry failures and malformed high bits never reach ordinary handlers.
         if (reason > UINT32_MAX || (reason & (1ull << 31))) return 0;
-        key = reason & UINT16_MAX;
+        reason &= UINT16_MAX;
     }
-    if (key > UINT16_MAX) return 0;
+    if (reason > UINT16_MAX) return 0;
+    *key = (uint32_t)reason;
+    return 1;
+}
+
+int hv_exit_suppression_validate(const hv_exit_suppression_t* list) {
+    uint32_t i, j, key;
+    if (!list || list->count > HV_EXIT_SUPPRESSION_MAX) return 0;
+    for (i = 0; i < list->count; ++i) {
+        if (list->reasons[i].reason > UINT16_MAX ||
+            !hv_exit_reason_key(list->reasons[i].architecture, list->reasons[i].reason, &key)) return 0;
+        for (j = 0; j < i; ++j) {
+            if (list->reasons[j].architecture == list->reasons[i].architecture &&
+                list->reasons[j].reason == key) return 0;
+        }
+    }
+    return 1;
+}
+
+int hv_exit_trace_suppressed(const hv_exit_suppression_t* list, uint32_t architecture, uint64_t reason) {
+    uint32_t i, key;
+    if (!list || list->count > HV_EXIT_SUPPRESSION_MAX ||
+        !hv_exit_reason_key(architecture, reason, &key)) return 0;
+    for (i = 0; i < list->count; ++i) {
+        if (list->reasons[i].architecture == architecture && list->reasons[i].reason == key) return 1;
+    }
+    return 0;
+}
+
+int hv_exit_policy_allows(const hv_exit_policy_t* policy, uint32_t architecture, uint64_t reason) {
+    uint32_t i, key;
+    if (!policy || policy->count > HV_EXIT_POLICY_MAX ||
+        !hv_exit_reason_key(architecture, reason, &key)) return 0;
     for (i = 0; i < policy->count; ++i) {
         const hv_exit_rule_t* rule = &policy->rules[i];
         if (rule->architecture == architecture && rule->reason == key)

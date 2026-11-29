@@ -3,8 +3,10 @@
 A Windows x64 hypervisor skeleton (Intel VT-x + AMD-V) that mirrors elf's philosophy: minimal, self-contained, fast iteration. This repo ships a usermode-safe build that compiles in CI, plus placeholders for a real kernel driver implementation.
 
 ## Status
-- Usermode skeleton builds in CI
-- Kernel driver implementation is stubbed and will be added next
+- usermode tools and software regression tests build and run in ci.
+- efi artifacts build in ci; boot behavior remains unverified.
+- the kernel driver remains a skeleton for integration by driver developers.
+- [runtime diagnostics](runtime_diagnostics.md) covers test reports, policies, and trace controls.
 
 ## Build (CI)
 CI compiles a usermode stub with `elfhv_usermode` to verify API integration.
