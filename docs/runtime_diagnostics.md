@@ -169,3 +169,34 @@ trace entries since runtime init. init and shutdown reset it. software tests cov
 both reason namespaces, the full 16-bit matching range, invalid lists, and handler
 execution with suppression configured. codec stress tests use 5,000 deterministic
 64-bit samples and test every truncation of each encoded record.
+
+## table exports and dev mapping (unreleased)
+
+`hv_manager_export_tables(manager, out, size)` copies the configured io and cpuid
+tables while holding the manager's spinlock. the caller owns the manager lifetime
+and supplies a nonpaged output buffer of at least `sizeof(hv_table_snapshot_t)`.
+this is an explicit snapshot helper, not a new ioctl or shared-memory channel.
+
+the portable `hv_table_snapshot_export` checks counts, pointers, buffer size, and
+boolean flags before writing. source buffers must stay stable and not overlap the
+output. version 1 is a 3,088-byte little-endian windows x64 layout: a 16-byte header,
+256 six-byte io entries, and 128 twelve-byte cpuid entries. reserved bytes and unused
+entries are zeroed. a rejected request leaves the output unchanged. exports describe
+configuration, not whether hardware interception is active.
+
+dev mapping requires `HV_ENABLE_DEV_MAPPING=1` when compiling both the caller and
+`src/driver/hv/dev_map.c`. it is absent from ordinary builds. register a caller-owned
+buffer with a guest-style base address and read/write flags, then use
+`hv_dev_map_read` or `hv_dev_map_write`. requests must fit entirely in one region;
+overflow, overlap, unmapped ranges, and forbidden access are rejected before copying.
+there is no execute permission, physical mapping, dma, or guest page-table mutation.
+
+maps are single-owner test objects. synchronize access externally, keep backing
+buffers alive, and do not modify map metadata directly. removing a region or resetting
+the map clears metadata only; it does not free or wipe caller-owned backing memory.
+the implementation has 16 slots and allocates no memory.
+
+`table_mapping_tests.exe` covers full and empty snapshots, reserved-byte clearing,
+unchanged output on errors, boundary and overlap handling, permission failures, and
+table capacity. ci separately compiles a default-disabled mapping test. the kernel
+spinlock wrapper still needs a wdk build and driver integration testing.
